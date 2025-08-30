@@ -1,0 +1,178 @@
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import re
+
+data = pd.read_csv('C:/Users/perab/Downloads/emails_dataset.csv')
+
+print(data['Label'].value_counts())
+
+plt.figure(figsize=(6,4))
+data['Label'].value_counts().plot(kind='bar', color=['green', 'red'])
+plt.title('Count of Spam vs Ham Emails')
+plt.xlabel('Email Type (0 = Ham, 1 = Spam)')
+plt.ylabel('Count')
+plt.xticks(rotation=0)
+plt.show()
+
+data.shape
+data.info
+
+# Function to clean up email content by removing special characters and extra spaces
+def clean_email_text(email_text):
+    email_text = email_text.lower().strip()  
+    email_text = re.sub(r"<br>", " ", email_text) 
+    email_text = re.sub(r"([-?.!,/\"])", r" \1 ", email_text)  
+    email_text = re.sub(r"[-()\"#/@;:<>{}`+=~|.!?,']", "", email_text) 
+    email_text = re.sub(r"[ ]+", " ", email_text)  
+    email_text = email_text.rstrip().strip()  
+    
+    return email_text
+
+data['Cleaned_Text_1'] = data['Email'].apply(clean_email_text)
+
+data.head()
+
+data.drop('Email', inplace = True, axis = 1)
+data.head
+# Defined a manual list of common stopwords
+stopwords = [
+    'i', 'me', 'my', 'myself', 'we', 'our', 'ours', 'ourselves', 'you', "you're", "you've", "you'll", "you'd", 'your', 'yours', 'yourself', 'yourselves', 'he', 'him', 'his', 'himself', 'she', "she's", 'her', 'hers', 'herself', 'it', "it's", 
+    'its', 'itself', 'they', 'them', 'their', 'theirs', 'themselves', 'what', 'which', 'who', 'whom', 'this', 'that', "that'll", 'these', 'those', 'am', 'is', 'are', 'was', 'were', 'be', 'been', 'being', 'have', 'has', 'had', 'having', 'do', 'does', 
+    'did', 'doing', 'a', 'an', 'the', 'and', 'but', 'if', 'or', 'because', 'as', 'until', 'while', 'of', 'at', 'by', 'for', 'with', 'about', 'against', 'between', 'into', 'through', 'during', 'before', 'after', 'above', 'below', 'to', 'from', 'up', 'down', 
+    'in', 'out', 'on', 'off', 'over', 'under', 'again', 'further', 'then', 'once', 'here', 'there', 'when', 'where', 'why', 'how', 'all', 'any', 'both', 'each', 'few', 'more', 'most', 'other', 'some', 'such', 'no', 'nor', 'not', 'only', 'own', 'same', 'so', 
+    'than', 'too', 'very', 's', 't', 'can', 'will', 'just', 'don', "don't", 'should', "should've", 'now', 'd', 'll', 'm', 'o', 're', 've', 'y', 'ain', 'aren', "aren't", 'couldn', "couldn't", 'didn', "didn't", 'doesn', "doesn't", 'hadn', "hadn't", 
+    'hasn', "hasn't", 'haven', "haven't", 'isn', "isn't", 'ma', 'mightn', "mightn't", 'mustn', "mustn't", 'needn', "needn't", 'shan', "shan't", 'shouldn', "shouldn't", 'wasn', "wasn't", 'weren', "weren't", 'won', "won't", 'wouldn', "wouldn't", 'subject'
+]
+
+def simple_stem(word):
+    # Removed common suffixes
+    if word.endswith("ing") or word.endswith("ed") or word.endswith("es"):
+        word = word[:-3]
+    elif word.endswith("ly") or word.endswith("s"):
+        word = word[:-2]
+    return word
+
+def clean_text(text):
+    # filtering out non-stopwords
+    words = text.lower().split()
+    cleaned_words = [simple_stem(word) for word in words if word not in stopwords]
+    cleaned_text = " ".join(cleaned_words)
+    
+    return cleaned_text
+
+data['Cleaned_Text_2'] = data['Cleaned_Text_1'].apply(clean_text)
+
+data.head()
+data.drop(columns=['Cleaned_Text_1'], inplace = True)
+data.head
+
+X = data.Cleaned_Text_2.values
+Y = data.Label.values
+
+#splitting the data into training and testing data
+def Splitting_data(X, Y, fraction_of_train):
+    num_samples = len(X)
+    train_size = int(fraction_of_train * num_samples)  
+    
+    indices = np.arange(num_samples)
+    np.random.shuffle(indices)
+    
+    X_train = X[indices[:train_size]]
+    X_test = X[indices[train_size:]]
+    Y_train = Y[indices[:train_size]]
+    Y_test = Y[indices[train_size:]]
+    
+    return X_train, X_test, Y_train, Y_test
+
+X_train, X_test, Y_train, Y_test = Splitting_data(X, Y, 0.8) # 80% for training, 20% for testing
+
+print('Training Data Shape:', X_train.shape, Y_train.shape)
+print('Testing Data Shape:', X_test.shape, Y_test.shape)
+train_df = pd.DataFrame({'Cleaned_Text_2': X_train, 'Label': Y_train})
+
+spam_emails = train_df[train_df['Label'] == 1]['Cleaned_Text_2']
+ham_emails = train_df[train_df['Label'] == 0]['Cleaned_Text_2']
+
+p_spam = len(spam_emails) / len(train_df)
+p_ham = len(ham_emails) / len(train_df)
+
+n_words_per_spam_message = spam_emails.apply(len)
+n_spam = n_words_per_spam_message.sum()
+
+n_words_per_ham_message = ham_emails.apply(len)
+n_ham = n_words_per_ham_message.sum()
+
+X_train_words = [text.split() for text in X_train]
+
+n_unique_words = set()
+for text in X_train_words:
+    n_unique_words.update(text)
+
+print("Number of unique words in training dataset:", len(n_unique_words))
+
+count_unique_words = len(n_unique_words)
+#Laplace smooting
+alpha = 1.5
+
+parameters_spam = {unique_word:0 for unique_word in n_unique_words}
+parameters_ham = {unique_word:0 for unique_word in n_unique_words}
+
+for word in n_unique_words:
+   n_word_given_spam = spam_emails.apply(lambda x: word in x).sum() # Count occurrences of word in spam emails
+   p_word_given_spam = (n_word_given_spam + alpha) / (n_spam + alpha*count_unique_words)
+   parameters_spam[word] = p_word_given_spam
+
+   n_word_given_ham = ham_emails.apply(lambda x: word in x).sum() # Count occurrences of word in ham emails
+   p_word_given_ham = (n_word_given_ham + alpha) / (n_ham + alpha*count_unique_words)
+   parameters_ham[word] = p_word_given_ham
+def Naive_Bayes_classifier(email_text):
+    p_spam_given_email = p_spam
+    p_ham_given_email = p_ham
+
+    for word in email_text:
+        if word in parameters_spam:
+            p_spam_given_email *= parameters_spam[word]
+        if word in parameters_ham:
+            p_ham_given_email *= parameters_ham[word]
+
+    if p_spam_given_email > p_ham_given_email:
+        return 1
+    else:
+        return 0
+
+predictions = [Naive_Bayes_classifier(email.split()) for email in X_test]
+
+correct_predictions = (predictions == Y_test).sum()
+total_predictions = len(Y_test)
+accuracy = correct_predictions / total_predictions
+
+print("Number of emails classified correctly in test data:", correct_predictions)
+print("Number of emails classified incorrectly in test data:", total_predictions-correct_predictions)
+print("Accuracy on test data:", accuracy)
+
+import os
+
+def read_file(file_path):
+    with open(file_path, 'r', encoding='utf-8') as file:
+        return file.read()
+
+def preprocess_text(text):
+    return text.lower().split() 
+
+folder_path = r'C:\Users\perab\OneDrive\Desktop\Solutions_ME21B141\Test_Emails'
+
+for file_name in os.listdir(folder_path):
+    file_path = os.path.join(folder_path, file_name)
+    
+    if os.path.isfile(file_path):
+        email_text = read_file(file_path)
+        
+        processed_email = preprocess_text(email_text)
+        
+        prediction = Naive_Bayes_classifier(processed_email)
+        
+        if prediction == 1:
+            print(f"{file_name}: 1 (Spam)")
+        elif prediction == 0:
+            print(f"{file_name}: 0 (Not Spam)")
